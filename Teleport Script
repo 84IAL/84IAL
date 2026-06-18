@@ -1,129 +1,205 @@
--- Universal Teleport GUI Script
--- Paste into a LocalScript or use via loadstring
+-- Game Teleporter for Matcha (Drawing API only, no Instance.new)
+-- Run via loadstring or paste directly
 
 local Players = game:GetService("Players")
 local TeleportService = game:GetService("TeleportService")
 local LocalPlayer = Players.LocalPlayer
 
--- Create ScreenGui
-local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "TeleportGui"
-ScreenGui.ResetOnSpawn = false
-ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+-- Screen center
+local sw, sh = 1920, 1080  -- fallback resolution
+local cx, cy = sw / 2, sh / 2
 
--- Main Frame
-local Frame = Instance.new("Frame")
-Frame.Size = UDim2.new(0, 320, 0, 180)
-Frame.Position = UDim2.new(0.5, -160, 0.5, -90)
-Frame.BackgroundColor3 = Color3.fromRGB(25, 25, 35)
-Frame.BorderSizePixel = 0
-Frame.Parent = ScreenGui
+-- Layout
+local W, H = 320, 190
+local x = cx - W / 2
+local y = cy - H / 2
+local input = ""
+local status = ""
+local statusColor = Color3.fromRGB(160, 160, 190)
+local visible = true
 
-local Corner = Instance.new("UICorner")
-Corner.CornerRadius = UDim.new(0, 12)
-Corner.Parent = Frame
+-- ── Draw helpers ──────────────────────────────────────────────
 
--- Title
-local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(1, 0, 0, 45)
-Title.Position = UDim2.new(0, 0, 0, 0)
-Title.BackgroundColor3 = Color3.fromRGB(35, 35, 50)
-Title.BorderSizePixel = 0
-Title.Text = "🌐  Game Teleporter"
-Title.TextColor3 = Color3.fromRGB(255, 255, 255)
-Title.TextSize = 18
-Title.Font = Enum.Font.GothamBold
-Title.Parent = Frame
+local function makeRect(px, py, w, h, color, filled, corner)
+    local s = Drawing.new("Square")
+    s.Position = Vector2.new(px, py)
+    s.Size = Vector2.new(w, h)
+    s.Color = color
+    s.Filled = filled ~= false
+    s.Visible = true
+    s.Corner = corner or 0
+    return s
+end
 
-local TitleCorner = Instance.new("UICorner")
-TitleCorner.CornerRadius = UDim.new(0, 12)
-TitleCorner.Parent = Title
+local function makeText(txt, px, py, size, color, centered)
+    local t = Drawing.new("Text")
+    t.Text = txt
+    t.Position = Vector2.new(px, py)
+    t.Size = size
+    t.Color = color
+    t.Outline = false
+    t.Center = centered or false
+    t.Visible = true
+    return t
+end
 
--- Close Button
-local CloseBtn = Instance.new("TextButton")
-CloseBtn.Size = UDim2.new(0, 30, 0, 30)
-CloseBtn.Position = UDim2.new(1, -38, 0, 7)
-CloseBtn.BackgroundColor3 = Color3.fromRGB(200, 60, 60)
-CloseBtn.Text = "✕"
-CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-CloseBtn.TextSize = 14
-CloseBtn.Font = Enum.Font.GothamBold
-CloseBtn.BorderSizePixel = 0
-CloseBtn.Parent = Frame
+-- ── Build UI ──────────────────────────────────────────────────
 
-local CloseCorner = Instance.new("UICorner")
-CloseCorner.CornerRadius = UDim.new(0, 6)
-CloseCorner.Parent = CloseBtn
+local drawings = {}
 
-CloseBtn.MouseButton1Click:Connect(function()
-    ScreenGui:Destroy()
-end)
+local function draw()
+    -- clear old
+    for _, d in pairs(drawings) do d:Remove() end
+    drawings = {}
 
--- Input Label
-local Label = Instance.new("TextLabel")
-Label.Size = UDim2.new(1, -40, 0, 25)
-Label.Position = UDim2.new(0, 20, 0, 55)
-Label.BackgroundTransparency = 1
-Label.Text = "Enter Place ID:"
-Label.TextColor3 = Color3.fromRGB(180, 180, 200)
-Label.TextSize = 14
-Label.Font = Enum.Font.Gotham
-Label.TextXAlignment = Enum.TextXAlignment.Left
-Label.Parent = Frame
+    if not visible then return end
 
--- Text Box
-local TextBox = Instance.new("TextBox")
-TextBox.Size = UDim2.new(1, -40, 0, 38)
-TextBox.Position = UDim2.new(0, 20, 0, 82)
-TextBox.BackgroundColor3 = Color3.fromRGB(40, 40, 58)
-TextBox.BorderSizePixel = 0
-TextBox.PlaceholderText = "e.g. 17625359962"
-TextBox.PlaceholderColor3 = Color3.fromRGB(100, 100, 130)
-TextBox.Text = ""
-TextBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-TextBox.TextSize = 15
-TextBox.Font = Enum.Font.Gotham
-TextBox.ClearTextOnFocus = false
-TextBox.Parent = Frame
+    -- Background
+    drawings[#drawings+1] = makeRect(x, y, W, H, Color3.fromRGB(18, 18, 28), true, 10)
 
-local BoxCorner = Instance.new("UICorner")
-BoxCorner.CornerRadius = UDim.new(0, 8)
-BoxCorner.Parent = TextBox
+    -- Top bar
+    drawings[#drawings+1] = makeRect(x, y, W, 44, Color3.fromRGB(35, 35, 52), true, 10)
 
--- Teleport Button
-local TeleportBtn = Instance.new("TextButton")
-TeleportBtn.Size = UDim2.new(1, -40, 0, 38)
-TeleportBtn.Position = UDim2.new(0, 20, 0, 128)
-TeleportBtn.BackgroundColor3 = Color3.fromRGB(80, 130, 255)
-TeleportBtn.Text = "Teleport"
-TeleportBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-TeleportBtn.TextSize = 16
-TeleportBtn.Font = Enum.Font.GothamBold
-TeleportBtn.BorderSizePixel = 0
-TeleportBtn.Parent = Frame
+    -- Title
+    drawings[#drawings+1] = makeText("Game Teleporter", x + 14, y + 13, 18, Color3.fromRGB(255, 255, 255), false)
 
-local BtnCorner = Instance.new("UICorner")
-BtnCorner.CornerRadius = UDim.new(0, 8)
-BtnCorner.Parent = TeleportBtn
+    -- Close button bg
+    drawings[#drawings+1] = makeRect(x + W - 34, y + 8, 26, 26, Color3.fromRGB(190, 50, 50), true, 5)
 
--- Teleport Logic
-local function doTeleport()
-    local id = tonumber(TextBox.Text)
-    if id then
-        TeleportBtn.Text = "Teleporting..."
-        TeleportBtn.BackgroundColor3 = Color3.fromRGB(60, 100, 200)
-        TeleportService:Teleport(id, LocalPlayer)
-    else
-        TeleportBtn.Text = "Invalid ID!"
-        TeleportBtn.BackgroundColor3 = Color3.fromRGB(200, 60, 60)
-        task.wait(1.5)
-        TeleportBtn.Text = "Teleport"
-        TeleportBtn.BackgroundColor3 = Color3.fromRGB(80, 130, 255)
+    -- Close X
+    drawings[#drawings+1] = makeText("X", x + W - 25, y + 13, 16, Color3.fromRGB(255, 255, 255), false)
+
+    -- Label
+    drawings[#drawings+1] = makeText("Place ID:", x + 15, y + 55, 15, Color3.fromRGB(160, 160, 190), false)
+
+    -- Input box bg
+    drawings[#drawings+1] = makeRect(x + 15, y + 74, W - 30, 36, Color3.fromRGB(35, 35, 52), true, 7)
+
+    -- Input box border
+    drawings[#drawings+1] = makeRect(x + 15, y + 74, W - 30, 36, Color3.fromRGB(70, 70, 100), false, 7)
+
+    -- Input text (show placeholder if empty)
+    local displayText = input ~= "" and input or "e.g. 17625359962"
+    local inputColor = input ~= "" and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(90, 90, 120)
+    drawings[#drawings+1] = makeText(displayText, x + 22, y + 85, 14, inputColor, false)
+
+    -- Teleport button bg
+    local btnColor = Color3.fromRGB(70, 120, 255)
+    drawings[#drawings+1] = makeRect(x + 15, y + 120, W - 30, 36, btnColor, true, 7)
+
+    -- Teleport button text
+    drawings[#drawings+1] = makeText("Teleport  (Enter)", x + W/2, y + 131, 15, Color3.fromRGB(255, 255, 255), true)
+
+    -- Status line
+    if status ~= "" then
+        drawings[#drawings+1] = makeText(status, x + W/2, y + 165, 13, statusColor, true)
     end
 end
 
-TeleportBtn.MouseButton1Click:Connect(doTeleport)
-TextBox.FocusLost:Connect(function(enter)
-    if enter then doTeleport() end
+-- ── Input handling ────────────────────────────────────────────
+
+local function setStatus(msg, color)
+    status = msg
+    statusColor = color or Color3.fromRGB(160, 160, 190)
+    draw()
+end
+
+local function doTeleport()
+    local id = tonumber(input)
+    if not id then
+        setStatus("Invalid ID!", Color3.fromRGB(200, 60, 60))
+        return
+    end
+    setStatus("Joining " .. tostring(id) .. "...", Color3.fromRGB(100, 180, 255))
+    local ok, err = pcall(TeleportService.Teleport, TeleportService, id, LocalPlayer)
+    if not ok then
+        setStatus("Error: " .. tostring(err):sub(1, 30), Color3.fromRGB(200, 60, 60))
+    end
+end
+
+-- Keyboard input loop
+task.spawn(function()
+    -- Key codes (Windows VK codes)
+    local VK = {
+        BACK  = 0x08,
+        ENTER = 0x0D,
+        INS   = 0x2D,  -- Insert to toggle UI
+    }
+
+    -- Number and letter key VK codes
+    local charMap = {
+        [0x30]="0",[0x31]="1",[0x32]="2",[0x33]="3",[0x34]="4",
+        [0x35]="5",[0x36]="6",[0x37]="7",[0x38]="8",[0x39]="9",
+    }
+
+    local lastKeys = {}
+
+    draw()
+
+    while true do
+        task.wait(0.05)
+
+        -- Toggle visibility with Insert
+        if iskeypressed(VK.INS) then
+            if not lastKeys[VK.INS] then
+                visible = not visible
+                draw()
+            end
+            lastKeys[VK.INS] = true
+        else
+            lastKeys[VK.INS] = false
+        end
+
+        if visible then
+            -- Backspace
+            if iskeypressed(VK.BACK) then
+                if not lastKeys[VK.BACK] then
+                    input = input:sub(1, -2)
+                    draw()
+                end
+                lastKeys[VK.BACK] = true
+            else
+                lastKeys[VK.BACK] = false
+            end
+
+            -- Enter
+            if iskeypressed(VK.ENTER) then
+                if not lastKeys[VK.ENTER] then
+                    doTeleport()
+                end
+                lastKeys[VK.ENTER] = true
+            else
+                lastKeys[VK.ENTER] = false
+            end
+
+            -- Number keys 0-9
+            for vk, char in pairs(charMap) do
+                if iskeypressed(vk) then
+                    if not lastKeys[vk] then
+                        if #input < 20 then
+                            input = input .. char
+                            draw()
+                        end
+                    end
+                    lastKeys[vk] = true
+                else
+                    lastKeys[vk] = false
+                end
+            end
+
+            -- Click detection for close button
+            if ismouse1pressed() then
+                if not lastKeys["mouse1"] then
+                    -- Check if clicking X button area
+                    -- (We can't get mouse pos directly, but we can use mousemoverel trick)
+                    -- Notify user to press Insert to close instead
+                end
+                lastKeys["mouse1"] = true
+            else
+                lastKeys["mouse1"] = false
+            end
+        end
+    end
 end)
+
+notify("Game Teleporter loaded! Type a Place ID and press Enter.", "Teleporter", 4)
