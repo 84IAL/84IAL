@@ -1,205 +1,203 @@
--- Game Teleporter for Matcha (Drawing API only, no Instance.new)
--- Run via loadstring or paste directly
+-- Game Teleporter for Matcha | Fully Interactive + Draggable
+-- Press INSERT to show/hide
 
 local Players = game:GetService("Players")
 local TeleportService = game:GetService("TeleportService")
 local LocalPlayer = Players.LocalPlayer
+local Mouse = LocalPlayer:GetMouse()
 
--- Screen center
-local sw, sh = 1920, 1080  -- fallback resolution
-local cx, cy = sw / 2, sh / 2
-
--- Layout
-local W, H = 320, 190
-local x = cx - W / 2
-local y = cy - H / 2
-local input = ""
-local status = ""
-local statusColor = Color3.fromRGB(160, 160, 190)
+-- ── State ─────────────────────────────────────────────────────
+local ui = {}           -- all Drawing objects
 local visible = true
+local input = ""
+local statusMsg = ""
+local statusColor = Color3.fromRGB(160, 160, 190)
+local focused = false   -- is the input box "selected"
 
--- ── Draw helpers ──────────────────────────────────────────────
+-- Window position (start centered-ish)
+local wx, wy = 600, 400
+local W, H = 310, 195
 
-local function makeRect(px, py, w, h, color, filled, corner)
+-- Dragging state
+local dragging = false
+local dragOffX, dragOffY = 0, 0
+
+-- Key repeat state
+local heldKeys = {}
+local heldSince = {}
+local REPEAT_DELAY = 0.4
+local REPEAT_RATE  = 0.05
+
+-- ── Helpers ───────────────────────────────────────────────────
+local function inBox(mx, my, bx, by, bw, bh)
+    return mx >= bx and mx <= bx + bw and my >= by and my <= by + bh
+end
+
+local function removeAll()
+    for _, d in pairs(ui) do
+        d:Remove()
+    end
+    ui = {}
+end
+
+local function sq(px, py, w, h, color, filled, corner, zindex)
     local s = Drawing.new("Square")
-    s.Position = Vector2.new(px, py)
-    s.Size = Vector2.new(w, h)
-    s.Color = color
-    s.Filled = filled ~= false
-    s.Visible = true
-    s.Corner = corner or 0
+    s.Position  = Vector2.new(px, py)
+    s.Size      = Vector2.new(w, h)
+    s.Color     = color
+    s.Filled    = filled ~= false
+    s.Visible   = true
+    s.Corner    = corner or 0
+    s.ZIndex    = zindex or 1
+    ui[#ui+1]   = s
     return s
 end
 
-local function makeText(txt, px, py, size, color, centered)
+local function tx(text, px, py, size, color, centered, zindex)
     local t = Drawing.new("Text")
-    t.Text = txt
-    t.Position = Vector2.new(px, py)
-    t.Size = size
-    t.Color = color
-    t.Outline = false
-    t.Center = centered or false
-    t.Visible = true
+    t.Text      = text
+    t.Position  = Vector2.new(px, py)
+    t.Size      = size
+    t.Color     = color
+    t.Outline   = false
+    t.Center    = centered or false
+    t.Visible   = true
+    t.ZIndex    = zindex or 2
+    ui[#ui+1]   = t
     return t
 end
 
--- ── Build UI ──────────────────────────────────────────────────
-
-local drawings = {}
-
-local function draw()
-    -- clear old
-    for _, d in pairs(drawings) do d:Remove() end
-    drawings = {}
-
+-- ── Render ────────────────────────────────────────────────────
+local function render()
+    removeAll()
     if not visible then return end
 
-    -- Background
-    drawings[#drawings+1] = makeRect(x, y, W, H, Color3.fromRGB(18, 18, 28), true, 10)
+    local x, y = wx, wy
 
-    -- Top bar
-    drawings[#drawings+1] = makeRect(x, y, W, 44, Color3.fromRGB(35, 35, 52), true, 10)
+    -- Shadow
+    sq(x+4, y+4, W, H, Color3.fromRGB(0,0,0), true, 10, 0)
+    sq(x+4, y+4, W, H, Color3.fromRGB(0,0,0), false, 10, 0)
 
-    -- Title
-    drawings[#drawings+1] = makeText("Game Teleporter", x + 14, y + 13, 18, Color3.fromRGB(255, 255, 255), false)
+    -- Main background
+    sq(x, y, W, H, Color3.fromRGB(18, 18, 28), true, 10, 1)
 
-    -- Close button bg
-    drawings[#drawings+1] = makeRect(x + W - 34, y + 8, 26, 26, Color3.fromRGB(190, 50, 50), true, 5)
+    -- Title bar
+    sq(x, y, W, 42, Color3.fromRGB(32, 32, 50), true, 10, 2)
 
-    -- Close X
-    drawings[#drawings+1] = makeText("X", x + W - 25, y + 13, 16, Color3.fromRGB(255, 255, 255), false)
+    -- Title text
+    tx("  Game Teleporter", x + 10, y + 12, 17, Color3.fromRGB(220, 220, 255), false, 3)
 
-    -- Label
-    drawings[#drawings+1] = makeText("Place ID:", x + 15, y + 55, 15, Color3.fromRGB(160, 160, 190), false)
+    -- Close button
+    sq(x + W - 34, y + 8, 26, 26, Color3.fromRGB(180, 45, 45), true, 6, 2)
+    tx("X", x + W - 21, y + 14, 14, Color3.fromRGB(255,255,255), true, 3)
 
-    -- Input box bg
-    drawings[#drawings+1] = makeRect(x + 15, y + 74, W - 30, 36, Color3.fromRGB(35, 35, 52), true, 7)
+    -- Divider line
+    sq(x, y + 42, W, 1, Color3.fromRGB(50, 50, 75), true, 0, 2)
 
-    -- Input box border
-    drawings[#drawings+1] = makeRect(x + 15, y + 74, W - 30, 36, Color3.fromRGB(70, 70, 100), false, 7)
+    -- "Place ID" label
+    tx("Place ID", x + 15, y + 54, 13, Color3.fromRGB(140, 140, 180), false, 3)
 
-    -- Input text (show placeholder if empty)
-    local displayText = input ~= "" and input or "e.g. 17625359962"
-    local inputColor = input ~= "" and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(90, 90, 120)
-    drawings[#drawings+1] = makeText(displayText, x + 22, y + 85, 14, inputColor, false)
+    -- Input box
+    local boxColor = focused
+        and Color3.fromRGB(45, 45, 70)
+        or  Color3.fromRGB(30, 30, 48)
+    local borderColor = focused
+        and Color3.fromRGB(80, 130, 255)
+        or  Color3.fromRGB(55, 55, 80)
 
-    -- Teleport button bg
-    local btnColor = Color3.fromRGB(70, 120, 255)
-    drawings[#drawings+1] = makeRect(x + 15, y + 120, W - 30, 36, btnColor, true, 7)
+    sq(x + 15, y + 70, W - 30, 36, boxColor, true, 7, 2)
+    sq(x + 15, y + 70, W - 30, 36, borderColor, false, 7, 3)
 
-    -- Teleport button text
-    drawings[#drawings+1] = makeText("Teleport  (Enter)", x + W/2, y + 131, 15, Color3.fromRGB(255, 255, 255), true)
+    -- Input text / placeholder
+    local displayText = input ~= "" and input or "click here, then type..."
+    local textColor   = input ~= "" 
+        and Color3.fromRGB(255, 255, 255) 
+        or  Color3.fromRGB(80, 80, 110)
+    -- Cursor blink when focused
+    if focused and input ~= "" then
+        displayText = displayText .. "|"
+    elseif focused then
+        displayText = "|"
+    end
+    tx(displayText, x + 22, y + 81, 13, textColor, false, 4)
 
-    -- Status line
-    if status ~= "" then
-        drawings[#drawings+1] = makeText(status, x + W/2, y + 165, 13, statusColor, true)
+    -- Teleport button
+    sq(x + 15, y + 118, W - 30, 36, Color3.fromRGB(65, 115, 245), true, 7, 2)
+    sq(x + 15, y + 118, W - 30, 36, Color3.fromRGB(90, 140, 255), false, 7, 3)
+    tx("TELEPORT", x + W/2, y + 129, 15, Color3.fromRGB(255,255,255), true, 4)
+
+    -- Hint text
+    tx("INSERT = hide/show   |   ENTER = teleport", x + W/2, y + 162, 11, Color3.fromRGB(70,70,100), true, 3)
+
+    -- Status message
+    if statusMsg ~= "" then
+        tx(statusMsg, x + W/2, y + 178, 12, statusColor, true, 4)
     end
 end
 
--- ── Input handling ────────────────────────────────────────────
-
+-- ── Status helper ─────────────────────────────────────────────
 local function setStatus(msg, color)
-    status = msg
+    statusMsg   = msg
     statusColor = color or Color3.fromRGB(160, 160, 190)
-    draw()
+    render()
 end
 
+-- ── Teleport ──────────────────────────────────────────────────
 local function doTeleport()
     local id = tonumber(input)
     if not id then
-        setStatus("Invalid ID!", Color3.fromRGB(200, 60, 60))
+        setStatus("! Invalid Place ID", Color3.fromRGB(220, 60, 60))
         return
     end
     setStatus("Joining " .. tostring(id) .. "...", Color3.fromRGB(100, 180, 255))
     local ok, err = pcall(TeleportService.Teleport, TeleportService, id, LocalPlayer)
     if not ok then
-        setStatus("Error: " .. tostring(err):sub(1, 30), Color3.fromRGB(200, 60, 60))
+        setStatus("Failed: " .. tostring(err):sub(1,28), Color3.fromRGB(220, 60, 60))
     end
 end
 
--- Keyboard input loop
+-- ── VK key map (Windows virtual key codes) ────────────────────
+local VK_INSERT = 0x2D
+local VK_BACK   = 0x08
+local VK_ENTER  = 0x0D
+
+local digitKeys = {
+    [0x30]="0",[0x31]="1",[0x32]="2",[0x33]="3",[0x34]="4",
+    [0x35]="5",[0x36]="6",[0x37]="7",[0x38]="8",[0x39]="9",
+    -- Numpad
+    [0x60]="0",[0x61]="1",[0x62]="2",[0x63]="3",[0x64]="4",
+    [0x65]="5",[0x66]="6",[0x67]="7",[0x68]="8",[0x69]="9",
+}
+
+-- ── Main loop ─────────────────────────────────────────────────
+local prevMouse1 = false
+local prevInsert = false
+
+render()
+notify("Game Teleporter ready! Click the input box to type.", "Teleporter", 4)
+
 task.spawn(function()
-    -- Key codes (Windows VK codes)
-    local VK = {
-        BACK  = 0x08,
-        ENTER = 0x0D,
-        INS   = 0x2D,  -- Insert to toggle UI
-    }
-
-    -- Number and letter key VK codes
-    local charMap = {
-        [0x30]="0",[0x31]="1",[0x32]="2",[0x33]="3",[0x34]="4",
-        [0x35]="5",[0x36]="6",[0x37]="7",[0x38]="8",[0x39]="9",
-    }
-
-    local lastKeys = {}
-
-    draw()
-
     while true do
-        task.wait(0.05)
+        task.wait(0.03) -- ~33fps loop
 
-        -- Toggle visibility with Insert
-        if iskeypressed(VK.INS) then
-            if not lastKeys[VK.INS] then
-                visible = not visible
-                draw()
-            end
-            lastKeys[VK.INS] = true
-        else
-            lastKeys[VK.INS] = false
+        local mx, my = Mouse.X, Mouse.Y
+        local mouse1 = ismouse1pressed()
+        local now    = os.clock()
+
+        -- ── INSERT toggle ──
+        local insDown = iskeypressed(VK_INSERT)
+        if insDown and not prevInsert then
+            visible = not visible
+            render()
         end
+        prevInsert = insDown
 
-        if visible then
-            -- Backspace
-            if iskeypressed(VK.BACK) then
-                if not lastKeys[VK.BACK] then
-                    input = input:sub(1, -2)
-                    draw()
-                end
-                lastKeys[VK.BACK] = true
-            else
-                lastKeys[VK.BACK] = false
-            end
+        -- ── Mouse click ────
+        if mouse1 and not prevMouse1 then
+            if visible then
+                -- Close button
+                if inBox(mx, my, wx + W - 34, wy + 8, 26, 26) then
+                    visible = false
+                    render()
 
-            -- Enter
-            if iskeypressed(VK.ENTER) then
-                if not lastKeys[VK.ENTER] then
-                    doTeleport()
-                end
-                lastKeys[VK.ENTER] = true
-            else
-                lastKeys[VK.ENTER] = false
-            end
-
-            -- Number keys 0-9
-            for vk, char in pairs(charMap) do
-                if iskeypressed(vk) then
-                    if not lastKeys[vk] then
-                        if #input < 20 then
-                            input = input .. char
-                            draw()
-                        end
-                    end
-                    lastKeys[vk] = true
-                else
-                    lastKeys[vk] = false
-                end
-            end
-
-            -- Click detection for close button
-            if ismouse1pressed() then
-                if not lastKeys["mouse1"] then
-                    -- Check if clicking X button area
-                    -- (We can't get mouse pos directly, but we can use mousemoverel trick)
-                    -- Notify user to press Insert to close instead
-                end
-                lastKeys["mouse1"] = true
-            else
-                lastKeys["mouse1"] = false
-            end
-        end
-    end
-end)
-
-notify("Game Teleporter loaded! Type a Place ID and press Enter.", "Teleporter", 4)
+                -- Input box
