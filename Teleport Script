@@ -1,0 +1,129 @@
+-- Universal Teleport GUI Script
+-- Paste into a LocalScript or use via loadstring
+
+local Players = game:GetService("Players")
+local TeleportService = game:GetService("TeleportService")
+local LocalPlayer = Players.LocalPlayer
+
+-- Create ScreenGui
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "TeleportGui"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+-- Main Frame
+local Frame = Instance.new("Frame")
+Frame.Size = UDim2.new(0, 320, 0, 180)
+Frame.Position = UDim2.new(0.5, -160, 0.5, -90)
+Frame.BackgroundColor3 = Color3.fromRGB(25, 25, 35)
+Frame.BorderSizePixel = 0
+Frame.Parent = ScreenGui
+
+local Corner = Instance.new("UICorner")
+Corner.CornerRadius = UDim.new(0, 12)
+Corner.Parent = Frame
+
+-- Title
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 45)
+Title.Position = UDim2.new(0, 0, 0, 0)
+Title.BackgroundColor3 = Color3.fromRGB(35, 35, 50)
+Title.BorderSizePixel = 0
+Title.Text = "🌐  Game Teleporter"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.TextSize = 18
+Title.Font = Enum.Font.GothamBold
+Title.Parent = Frame
+
+local TitleCorner = Instance.new("UICorner")
+TitleCorner.CornerRadius = UDim.new(0, 12)
+TitleCorner.Parent = Title
+
+-- Close Button
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.new(0, 30, 0, 30)
+CloseBtn.Position = UDim2.new(1, -38, 0, 7)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(200, 60, 60)
+CloseBtn.Text = "✕"
+CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+CloseBtn.TextSize = 14
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.BorderSizePixel = 0
+CloseBtn.Parent = Frame
+
+local CloseCorner = Instance.new("UICorner")
+CloseCorner.CornerRadius = UDim.new(0, 6)
+CloseCorner.Parent = CloseBtn
+
+CloseBtn.MouseButton1Click:Connect(function()
+    ScreenGui:Destroy()
+end)
+
+-- Input Label
+local Label = Instance.new("TextLabel")
+Label.Size = UDim2.new(1, -40, 0, 25)
+Label.Position = UDim2.new(0, 20, 0, 55)
+Label.BackgroundTransparency = 1
+Label.Text = "Enter Place ID:"
+Label.TextColor3 = Color3.fromRGB(180, 180, 200)
+Label.TextSize = 14
+Label.Font = Enum.Font.Gotham
+Label.TextXAlignment = Enum.TextXAlignment.Left
+Label.Parent = Frame
+
+-- Text Box
+local TextBox = Instance.new("TextBox")
+TextBox.Size = UDim2.new(1, -40, 0, 38)
+TextBox.Position = UDim2.new(0, 20, 0, 82)
+TextBox.BackgroundColor3 = Color3.fromRGB(40, 40, 58)
+TextBox.BorderSizePixel = 0
+TextBox.PlaceholderText = "e.g. 17625359962"
+TextBox.PlaceholderColor3 = Color3.fromRGB(100, 100, 130)
+TextBox.Text = ""
+TextBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+TextBox.TextSize = 15
+TextBox.Font = Enum.Font.Gotham
+TextBox.ClearTextOnFocus = false
+TextBox.Parent = Frame
+
+local BoxCorner = Instance.new("UICorner")
+BoxCorner.CornerRadius = UDim.new(0, 8)
+BoxCorner.Parent = TextBox
+
+-- Teleport Button
+local TeleportBtn = Instance.new("TextButton")
+TeleportBtn.Size = UDim2.new(1, -40, 0, 38)
+TeleportBtn.Position = UDim2.new(0, 20, 0, 128)
+TeleportBtn.BackgroundColor3 = Color3.fromRGB(80, 130, 255)
+TeleportBtn.Text = "Teleport"
+TeleportBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+TeleportBtn.TextSize = 16
+TeleportBtn.Font = Enum.Font.GothamBold
+TeleportBtn.BorderSizePixel = 0
+TeleportBtn.Parent = Frame
+
+local BtnCorner = Instance.new("UICorner")
+BtnCorner.CornerRadius = UDim.new(0, 8)
+BtnCorner.Parent = TeleportBtn
+
+-- Teleport Logic
+local function doTeleport()
+    local id = tonumber(TextBox.Text)
+    if id then
+        TeleportBtn.Text = "Teleporting..."
+        TeleportBtn.BackgroundColor3 = Color3.fromRGB(60, 100, 200)
+        TeleportService:Teleport(id, LocalPlayer)
+    else
+        TeleportBtn.Text = "Invalid ID!"
+        TeleportBtn.BackgroundColor3 = Color3.fromRGB(200, 60, 60)
+        task.wait(1.5)
+        TeleportBtn.Text = "Teleport"
+        TeleportBtn.BackgroundColor3 = Color3.fromRGB(80, 130, 255)
+    end
+end
+
+TeleportBtn.MouseButton1Click:Connect(doTeleport)
+TextBox.FocusLost:Connect(function(enter)
+    if enter then doTeleport() end
+end)
